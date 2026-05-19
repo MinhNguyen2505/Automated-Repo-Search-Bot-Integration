@@ -1,0 +1,170 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "repo-search",
+        "responseMode": "=responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -224,
+        16
+      ],
+      "id": "a7adf750-bc6f-4716-bf7f-6bbb7e0dfdce",
+      "name": "Webhook",
+      "webhookId": "5a40ed6d-511c-4d8e-bb17-57a7cc6dfb86"
+    },
+    {
+      "parameters": {
+        "url": "https://api.github.com/search/repositories",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{$json.query + ($json.language ? ' language:' + $json.language : '')}}"
+            },
+            {
+              "name": "sort",
+              "value": "stars"
+            },
+            {
+              "name": "order",
+              "value": "desc"
+            },
+            {
+              "name": "per_page",
+              "value": "={{$json.limit}}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        208,
+        0
+      ],
+      "id": "f944c1f6-0b87-4f8f-9352-7a8209c8674b",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{$json}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        608,
+        0
+      ],
+      "id": "c5c6dbcf-b8b1-4a63-b104-b6cceb3dd820",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $item(0).$node[\"Validate Input\"].json ?? {};\nconst gh = $json;\n\n// Nếu GitHub trả lỗi\nif (!gh || (gh.message && !gh.items)) {\n  return [\n    {\n      json: {\n        ok: false,\n        error: {\n          code: \"SERVER_ERROR\",\n          message: gh?.message || \"GitHub request failed\"\n        },\n        meta: {\n          source: \"github\",\n          request_id: $execution.id\n        }\n      }\n    }\n  ];\n}\n\n// Success schema\nconst items = (gh.items || []).map((r) => ({\n  name: r.name,\n  full_name: r.full_name,\n  url: r.html_url,\n  stars: r.stargazers_count,\n  language: r.language,\n  updated_at: r.updated_at,\n  description: r.description\n}));\n\nreturn [\n  {\n    json: {\n      ok: true,\n      query: input.query ?? \"\",\n      language: input.language ?? null,\n      total_count: gh.total_count ?? 0,\n      items,\n      meta: {\n        source: \"github\",\n        per_page: items.length,\n        returned_count: items.length,\n        request_id: $execution.id\n      }\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        416,
+        0
+      ],
+      "id": "955a81f8-9753-4638-98c7-371e1b7e61ff",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body ?? {};\n\nconst query = typeof body.query === 'string' ? body.query.trim() : '';\nconst rawLimit = body.limit;\nconst language = typeof body.language === 'string' ? body.language.trim() : '';\n\nlet limit = Number(rawLimit);\nif (!Number.isInteger(limit) || limit < 1 || limit > 30) {\n  limit = 10;\n}\n\nif (!query) {\n  return [\n    {\n      json: {\n        ok: false,\n        error: {\n          code: \"INVALID_INPUT\",\n          message: \"query is required and must be a non-empty string\"\n        },\n        meta: {\n          source: \"validator\",\n          request_id: $execution.id\n        }\n      }\n    }\n  ];\n}\n\nreturn [\n  {\n    json: {\n      query,\n      limit,\n      language\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "88522e55-41ed-4133-a290-d3975e6f1d10",
+      "name": "Validate Input"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Webhook": {
+      "main": [
+        []
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "24956856-9ac6-4b29-abad-48dbd0f0314c",
+  "meta": {
+    "instanceId": "c6188aee4c3318c37949008047bc6a917b22bab99a136de381e2d3525003f44b"
+  },
+  "id": "flZapMe5Ear04RWW",
+  "tags": []
+}
